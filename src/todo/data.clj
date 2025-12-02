@@ -5,5 +5,10 @@
            :job/status :todo
            :job/created (java.time.Instant/now)})
 
-(def jobs (atom []))
+(def job2 {:job/id (random-uuid)
+           :job/title "Learn Clojure"
+           :job/status :done
+           :job/created (java.time.Instant/now)})
+
+(def jobs (atom [job1 job2]))
 
