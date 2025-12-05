@@ -1,7 +1,7 @@
 (ns todo.cli
   (:require
    [clojure.string :as str]
-   [lanterna.terminal :as t]
+   [lanterna.screen :as s]
    [todo.api :as api]))
 
 (defonce column-names ["ID" "Status" "Title"])
@@ -15,21 +15,15 @@
     (= resp "5") (api/delete-completed-jobs!)
     :else (println "Unrecognised")))
 
-(defn draw-line [term line y selected?]
-  (t/move-cursor term 0 y)
+(defn draw-line [scr line y selected?]
   (if selected?
-    (do
-      (t/set-fg-color term :green)
-      (t/put-string term line)
+    (s/put-string scr 0 y line {:fg :green})
       ;; reset colours
-      (t/set-fg-color term :default))
-    (do
-      (t/set-fg-color term :default)
-      (t/put-string term line))))
+    (s/put-string scr 0 y line {:fg :default})))
 
-(defn draw-menu [term lines selected]
+(defn draw-menu [scr lines selected]
   (doseq [[y line] (map-indexed vector lines)]
-    (draw-line term line y (= y selected))))
+    (draw-line scr line y (= y selected))))
 
 (defn update-selection [selected key lines-count]
   (cond
@@ -37,15 +31,16 @@
     (= key :down) (mod (inc selected) lines-count)
     :else selected))
 
-(defn menu-loop [term lines]
+(defn menu-loop [scr lines]
   (loop [selected 0]
-    (draw-menu term lines selected)
-    (let [key (t/get-key term)]
-      (if key :enter)
-      selected
-      (recur (update-selection selected key (count lines))))))
+    (draw-menu scr lines selected)
+    (s/redraw scr)
+    (let [key (s/get-key scr)]
+      (if (= key :enter)
+        selected
+        (recur (update-selection selected key (count lines)))))))
 
-(defn main-list [term]
+(defn main-list [scr]
   (let [lines ["TODO LIST"
                "-----------"
                "1. Show all jobs"
@@ -53,16 +48,16 @@
                "3. Create job"
                "4. Change job status"
                "5. Delete completed jobs"]
-        choice (menu-loop term lines)]
-    (t/stop term)
+        choice (menu-loop scr lines)]
+
+    (s/stop scr)
     (println "You selected item:" choice)))
 
 (defn -main
   [& args]
-  (let [term (t/get-terminal)]
-    (t/start term)
-    (t/set-cursor-visible term false)
-    (main-list term)
+  (let [scr (s/get-screen)]
+    (s/start scr)
+    (main-list scr)
     (flush)
     (-> (read-line)
         str/trim
