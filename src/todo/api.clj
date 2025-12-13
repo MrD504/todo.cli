@@ -1,9 +1,7 @@
 (ns todo.api
   (:require
-   [todo.data :as db]))
-
-(defn get-jobs []
-  @db/jobs)
+   [todo.data :as db]
+   [clojure.string :as str]))
 
 (defonce column-names ["ID" "Status" "Title"])
 
@@ -32,29 +30,19 @@
 (defn get-completed-jobs [jobs]
   (filter done? jobs))
 
-(defn print-friendly-name! [jobs]
-  (->> jobs
-       (map :job/title)
-       (run! println)))
-
 (defn list-jobs []
-  (->> (get-jobs)
-       (print-friendly-name!)))
+  @db/jobs)
 
 (defn list-outstanding-jobs []
   (->>
-   (get-jobs)
-   (get-outstanding-jobs)
-   (print-friendly-name!)))
+   (list-jobs)
+   (get-outstanding-jobs)))
 
-(defn create-job []
-  (println "Job Title")
-  (flush)
-  (let [title (read-line)]
-    {:job/id (random-uuid)
-     :job/title title
-     :job/status :todo
-     :job/created (java.time.Instant/now)}))
+(defn create-job [title]
+  {:job/id (random-uuid)
+   :job/title title
+   :job/status :todo
+   :job/created (java.time.Instant/now)})
 
 (defn delete-completed-jobs! []
   (swap! db/jobs #(remove done? %)))
@@ -62,17 +50,12 @@
 (defn update-job-list! [new-job]
   (swap! db/jobs conj new-job))
 
-(defn add-job-to-list! []
-  (->> (create-job)
-       update-job-list!)
-  (get-jobs))
-
 (defn change-job-status! []
   (println "TODO"))
 
 (comment
-  (print-friendly-name! (get-outstanding-jobs @db/jobs))
-  (convert-jobs-to-rows (get-jobs))
+  (get-outstanding-jobs @db/jobs)
+  (convert-jobs-to-rows (list-jobs))
   (get-largest 1 3)
   (get-largest 3 1)
   (calculate-column-legths (convert-jobs-to-rows @db/jobs)))

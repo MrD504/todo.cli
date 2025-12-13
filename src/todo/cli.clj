@@ -2,18 +2,10 @@
   (:require
    [clojure.string :as str]
    [lanterna.screen :as s]
-   [todo.api :as api]))
+   [todo.api :as api]
+   [todo.input :as input]))
 
 (defonce column-names ["ID" "Status" "Title"])
-
-(defn process-response [resp]
-  (cond
-    (= resp "1") (api/list-jobs)
-    (= resp "2") (println (api/list-outstanding-jobs))
-    (= resp "3") (api/add-job-to-list!)
-    (= resp "4") (api/change-job-status!)
-    (= resp "5") (api/delete-completed-jobs!)
-    :else (println "Unrecognised")))
 
 (defn draw-line [scr line y selected?]
   (if selected?
@@ -22,6 +14,7 @@
     (s/put-string scr 0 y line {:fg :default})))
 
 (defn draw-menu [scr lines selected]
+  (s/clear scr)
   (doseq [[y line] (map-indexed vector lines)]
     (draw-line scr line y (= y selected))))
 
@@ -34,31 +27,60 @@
 (defn menu-loop [scr lines]
   (loop [selected 0]
     (draw-menu scr lines selected)
+    (s/move-cursor scr 0 selected)
     (s/redraw scr)
-    (let [key (s/get-key scr)]
-      (if (= key :enter)
-        selected
-        (recur (update-selection selected key (count lines)))))))
+    (let [key (s/get-key-blocking scr)]
+      (cond (= key :enter) selected
+            (= key :escape) :quit
+            :else
+            (recur (update-selection selected key (count lines)))))))
 
 (defn main-list [scr]
-  (let [lines ["TODO LIST"
-               "-----------"
-               "1. Show all jobs"
-               "2. Show outstanding jobs"
-               "3. Create job"
-               "4. Change job status"
-               "5. Delete completed jobs"]
+  (let [lines ["Show all jobs"
+               "Show outstanding jobs"
+               "Create job"
+               "Change job status"
+               "Delete completed jobs"]
         choice (menu-loop scr lines)]
+    choice))
 
-    (s/stop scr)
-    (println "You selected item:" choice)))
+(defn jobs->lines [jobs]
+  (mapv (fn [job] (str (:job/title job) " [" (:job/status job) "]"))
+        jobs))
+
+(defn output-response [scr jobs]
+  "output lines from callback function"
+  (let [lines (jobs->lines (jobs))]
+    (menu-loop scr lines)))
+
+(defn create-job [scr]
+  (let [title (input/read-str scr "Title:")
+        job (api/create-job title)]
+    (api/update-job-list! job))
+  (output-response scr api/list-jobs))
+
+(defn process-response [scr resp]
+  (cond
+    (= resp 0) (output-response scr api/list-jobs)
+    (= resp 1) (output-response  scr api/list-outstanding-jobs)
+    (= resp 2) (create-job scr)
+    (= resp 3) (api/change-job-status!)
+    (= resp 4) (api/delete-completed-jobs!)
+    :else (println "Unrecognised")))
 
 (defn -main
   [& args]
   (let [scr (s/get-screen)]
     (s/start scr)
-    (main-list scr)
-    (flush)
-    (-> (read-line)
-        str/trim
-        process-response)))
+    (loop []
+      (let [resp (main-list scr)]
+        (if (= resp :quit) (s/stop scr)
+            (do
+              (process-response scr resp)
+              (recur)))))))
+
+(comment
+  (let [scr (s/get-screen)]
+    (s/start scr)
+    (output-response scr api/list-jobs)
+    (s/stop scr)))
